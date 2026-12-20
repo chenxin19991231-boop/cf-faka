@@ -6,7 +6,7 @@ import { fulfillParts } from "./fulfill";
 import { getSettings } from "./settings";
 import { now } from "./util";
 
-export type OrderStatus = "pending" | "paid" | "delivered" | "expired" | "failed";
+export type OrderStatus = "pending" | "confirming" | "paid" | "delivered" | "expired" | "failed";
 
 /** 可售库存：自动发货=未售卡密数（含循环卡密视为无限），手动发货=手动库存 */
 export async function productStock(db: DB, product: { id: number; delivery_type: string; manual_stock: number }) {
@@ -47,7 +47,7 @@ export async function orderLink(platform: Platform, origin: string, orderNo: str
 export async function markPaid(platform: Platform, orderNo: string, tradeNo: string, origin: string) {
   const db = platform.db;
   const r = await db.run(
-    `UPDATE orders SET status='paid', trade_no=?, paid_at=? WHERE order_no=? AND status IN ('pending','expired')`,
+    `UPDATE orders SET status='paid', trade_no=?, paid_at=? WHERE order_no=? AND status IN ('pending','confirming','expired')`,
     [tradeNo || "", now(), orderNo],
   );
   if (r.changes !== 1) return false;

@@ -42,6 +42,7 @@ export default function OrdersPage() {
           <TabsList>
             <TabsTrigger value="all">全部</TabsTrigger>
             <TabsTrigger value="pending">待支付</TabsTrigger>
+            <TabsTrigger value="confirming">待确认付款</TabsTrigger>
             <TabsTrigger value="paid">待发货</TabsTrigger>
             <TabsTrigger value="delivered">已完成</TabsTrigger>
             <TabsTrigger value="expired">已过期</TabsTrigger>
@@ -65,7 +66,7 @@ export default function OrdersPage() {
               <TableRow key={o.id}>
                 <TableCell className="font-mono text-xs">{o.order_no}</TableCell>
                 <TableCell className="max-w-48 truncate">{o.product_name} × {o.quantity}</TableCell>
-                <TableCell>{yuan(o.total)}</TableCell>
+                <TableCell className={o.status === "confirming" ? "font-semibold text-red-600" : ""}>{yuan(o.total)}</TableCell>
                 <TableCell className="max-w-40 truncate">{o.contact}</TableCell>
                 <TableCell>{o.channel_name || "-"}</TableCell>
                 <TableCell><StatusBadge status={o.status} /></TableCell>
@@ -128,12 +129,20 @@ export default function OrdersPage() {
                 <Button variant="ghost" className="text-destructive mr-auto">删除</Button>
               </Confirm>
             )}
-            {view && ["pending", "expired"].includes(view.status) && (
-              <Confirm title="确认该订单已收款？" description="将标记为已支付并自动发货" onConfirm={async () => {
+            {view && ["pending", "confirming", "expired"].includes(view.status) && (
+              <Confirm title={`确认已收到 ${yuan(view.total)}？`} description="请先核对微信到账金额与备注订单号，确认后订单转为待发货（人工发货商品需再填发货内容）" onConfirm={async () => {
                 const r = await api<{ ok: boolean; message: string }>(`/api/admin/orders/${view.id}/mark-paid`, { method: "POST" });
                 toast.info(r.message); setView(null); reload();
               }}>
-                <Button variant="outline">标记已支付</Button>
+                <Button variant={view.status === "confirming" ? "default" : "outline"}>{view.status === "confirming" ? "确认收款" : "标记已支付"}</Button>
+              </Confirm>
+            )}
+            {view?.status === "confirming" && (
+              <Confirm title="未收到付款，驳回？" description="订单退回待支付，买家可重新付款并再次提交" onConfirm={async () => {
+                await api(`/api/admin/orders/${view.id}/reject-payment`, { method: "POST" });
+                toast.info("已驳回"); setView(null); reload();
+              }}>
+                <Button variant="outline" className="text-destructive">未到账驳回</Button>
               </Confirm>
             )}
             {view?.status === "paid" && parts.some((p) => p.status !== "delivered" && p.delivery_type !== "manual") && (

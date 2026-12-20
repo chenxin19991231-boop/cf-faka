@@ -229,7 +229,7 @@ function sectionResolver(theme: LoadedTheme, cat: Catalog) {
   };
 }
 
-const STATUS_LABEL: Record<string, string> = { pending: "待支付", paid: "处理中", delivered: "已完成", expired: "已过期", failed: "失败" };
+const STATUS_LABEL: Record<string, string> = { pending: "待支付", confirming: "待确认付款", paid: "处理中", delivered: "已完成", expired: "已过期", failed: "失败" };
 
 function orderDrop(o: Awaited<ReturnType<typeof publicOrder>>) {
   const authorized = !!o.token;
@@ -257,6 +257,7 @@ function orderDrop(o: Awaited<ReturnType<typeof publicOrder>>) {
     status: o.status,
     status_label: STATUS_LABEL[o.status] || o.status,
     pending: o.status === "pending",
+    confirming: o.status === "confirming",
     paid: o.status === "paid",
     delivered: o.status === "delivered",
     expired: o.status === "expired",
@@ -491,7 +492,7 @@ storefront.get("/order/:no", async (c, next) => {
     if (isFail(r)) paymentError = r.error;
     else if (r.action.type === "redirect") return c.redirect(r.action.url, 302);
     else if (r.action.type === "paid") return c.redirect(order.url, 303);
-    else payment = { ...r.action, qr_content: r.action.type === "crypto" ? r.action.address : r.action.content };
+    else payment = { ...r.action, qr_content: r.action.type === "crypto" ? r.action.address : r.action.type === "qrcode" ? r.action.content : "" };
   }
   return render(c, next, a, {
     type: "order",

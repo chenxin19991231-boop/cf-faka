@@ -22,6 +22,7 @@ type Action =
   | { type: "redirect"; url: string }
   | { type: "qrcode"; content: string; url?: string }
   | { type: "crypto"; network: string; currency: string; address: string; amount: string; expires_at: number }
+  | { type: "manual"; qr_image: string; instructions: string; amount: number; order_no: string }
   | { type: "paid" };
 
 function Countdown({ to }: { to: number }) {
@@ -66,7 +67,7 @@ export default function OrderPage() {
 
   // 待支付时轮询订单状态
   useEffect(() => {
-    if (!order || (order.status !== "pending" && order.status !== "paid")) return;
+    if (!order || (order.status !== "pending" && order.status !== "confirming" && order.status !== "paid")) return;
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
   }, [order?.status, load]);
@@ -88,6 +89,21 @@ export default function OrderPage() {
       setPaying(false);
     }
   }, [order, channel, load]);
+
+  const [claiming, setClaiming] = useState(false);
+  const claimPaid = async () => {
+    if (!order || claiming) return;
+    setClaiming(true);
+    try {
+      await api(`/api/orders/${order.order_no}/claim-paid`, { json: { token } });
+      toast.success("已提交，等待店主确认到账");
+      await load();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setClaiming(false);
+    }
+  };
 
   useEffect(() => {
     if (order?.status === "pending" && sp.get("autopay") && !autoPaid.current && order.token) {
@@ -166,6 +182,30 @@ export default function OrderPage() {
                   </AlertDescription>
                 </Alert>
               </div>
+            ) : action?.type === "manual" ? (
+              <div className="flex flex-col items-center gap-4">
+                <img src={action.qr_image} alt="收款码" className="w-60 max-w-full rounded-lg border bg-white" />
+                <div className="w-full space-y-3 text-sm">
+                  <div className="bg-muted/50 rounded-md border p-3">
+                    <div className="text-muted-foreground mb-1 text-xs">应付金额</div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-2xl font-semibold text-red-600">{yuan(action.amount)}</span>
+                      <CopyButton text={(action.amount / 100).toFixed(2)} label="复制金额" className="shrink-0" />
+                    </div>
+                  </div>
+                  <div className="bg-muted/50 rounded-md border p-3">
+                    <div className="text-muted-foreground mb-1 text-xs">付款备注请填写订单号</div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 font-mono break-all">{action.order_no}</span>
+                      <CopyButton text={action.order_no} label="复制订单号" className="shrink-0" />
+                    </div>
+                  </div>
+                </div>
+                <p className="text-muted-foreground text-sm">{action.instructions}</p>
+                <Button className="w-full" size="lg" onClick={claimPaid} disabled={claiming}>
+                  {claiming && <Loader2 className="animate-spin" />}我已付款
+                </Button>
+              </div>
             ) : action?.type === "qrcode" ? (
               <div className="flex flex-col items-center gap-4">
                 <div className="rounded-lg border bg-white p-4"><QRCodeSVG value={action.content} size={208} /></div>
@@ -194,6 +234,14 @@ export default function OrderPage() {
             <Button variant="ghost" className="w-full" onClick={load}><RefreshCw />我已支付，刷新状态</Button>
           </CardContent>
         </Card>
+      )}
+
+      {order.status === "confirming" && (
+        <Alert>
+          <Clock />
+          <AlertTitle>已提交付款，等待店主确认</AlertTitle>
+          <AlertDescription>店主核对到账后会发货，页面会自动刷新；长时间未确认请联系客服并提供订单号 {order.order_no}。</AlertDescription>
+        </Alert>
       )}
 
       {order.status === "paid" && (

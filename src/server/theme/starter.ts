@@ -562,6 +562,16 @@ export const STARTER_THEME: Record<string, string> = {
       </div>
       <div class="alert alert-error">{% render 'icon', name: 'alert' %}<span>请转账<b>精确金额 {{ payment.amount }} {{ payment.currency }}</b>，系统按金额尾数自动识别订单，多转、少转或分多笔都无法自动到账。</span></div>
     </div>
+  {%- elsif payment.type == 'manual' -%}
+    <div class="pay-box">
+      <img src="{{ payment.qr_image }}" alt="收款码" style="width:240px;max-width:100%;border-radius:8px">
+      <p class="muted center">应付金额 <strong class="price">{{ order.total | money }}</strong>，付款备注请填写订单号 <span class="mono">{{ order.order_no }}</span></p>
+      <p class="muted center">{{ payment.instructions }}</p>
+      <form method="post" action="/api/orders/{{ order.order_no }}/claim-paid">
+        <input type="hidden" name="token" value="{{ order.token }}">
+        <button class="btn btn-primary btn-block">我已付款</button>
+      </form>
+    </div>
   {%- elsif payment.type == 'qrcode' -%}
     <div class="pay-box">
       <div class="qr">{{ payment.content | qr_svg }}</div>
@@ -586,6 +596,10 @@ export const STARTER_THEME: Record<string, string> = {
   {%- endif -%}
   <a class="btn btn-ghost btn-block" href="{{ order.url }}">我已支付，刷新状态</a>
 </section>
+{%- endif -%}
+
+{%- if order.confirming -%}
+<div class="alert">{% render 'icon', name: 'clock' %}<span><b>已提交付款，等待店主确认。</b>店主核对到账后发货，请稍后刷新查看。</span></div>
 {%- endif -%}
 
 {%- if order.paid -%}

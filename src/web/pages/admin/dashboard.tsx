@@ -6,7 +6,7 @@ import { api, yuan } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
 
 interface Stats {
-  today_orders: number; today_amount: number; total_orders: number; total_amount: number; pending_delivery: number;
+  today_orders: number; today_amount: number; total_orders: number; total_amount: number; pending_delivery: number; pending_confirm?: number;
   products: number; cards: number; series: { date: string; orders: number; amount: number }[];
 }
 
@@ -18,6 +18,7 @@ export default function DashboardPage() {
     { label: "今日订单", value: data.today_orders, icon: Receipt },
     { label: "累计销售额", value: yuan(data.total_amount), icon: Wallet },
     { label: "累计订单", value: data.total_orders, icon: Receipt },
+    { label: "待确认付款", value: data.pending_confirm ?? 0, icon: Receipt },
     { label: "待发货订单", value: data.pending_delivery, icon: Truck },
     { label: "商品 / 可用卡密", value: `${data.products} / ${data.cards}`, icon: Package },
   ];

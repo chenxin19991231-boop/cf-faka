@@ -66,6 +66,7 @@ export function recentOrders(): { order_no: string; token: string; at: number }[
 
 export const ORDER_STATUS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "待支付", variant: "outline" },
+  confirming: { label: "待确认付款", variant: "destructive" },
   paid: { label: "待发货", variant: "secondary" },
   delivered: { label: "已完成", variant: "default" },
   expired: { label: "已过期", variant: "outline" },

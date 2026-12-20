@@ -12,6 +12,14 @@ export type PayAction =
       amount: string;
       expires_at: number;
     }
+  | {
+      /** 个人收款码手动确认：展示收款码图片，买家付款后点「我已付款」等待店主确认 */
+      type: "manual";
+      qr_image: string;
+      instructions: string;
+      amount: number; // 分
+      order_no: string;
+    }
   | { type: "paid" };
 
 export interface CreateContext {

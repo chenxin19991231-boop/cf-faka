@@ -36,7 +36,7 @@ export default function ChannelsPage() {
 
   return (
     <div>
-      <PageHeader title="支付通道" desc="支持易支付（彩虹易支付等兼容平台）、支付宝当面付、Epusdt、USDT / TRX 链上收款"
+      <PageHeader title="支付通道" desc="支持个人收款码（手动确认）、易支付（彩虹易支付等兼容平台）、支付宝当面付、Epusdt、USDT / TRX 链上收款"
         actions={<Button onClick={() => setEdit({ name: "", driver: drivers?.[0]?.id || "epay", config: {}, enabled: 1, sort: 0 })}><Plus />添加通道</Button>} />
       <Card className="py-0">
         <Table>
@@ -50,7 +50,9 @@ export default function ChannelsPage() {
                   <TableCell className="font-medium">{c.name}</TableCell>
                   <TableCell>{drivers?.find((d) => d.id === c.driver)?.name || c.driver}</TableCell>
                   <TableCell>
-                    {watching ? (
+                    {c.driver === "manual" ? (
+                      <span className="text-muted-foreground text-xs">个人收款码，买家付款后在订单管理确认收款</span>
+                    ) : watching ? (
                       <span className="text-muted-foreground text-xs">链上监听，无需配置回调</span>
                     ) : (
                       <button className="text-muted-foreground hover:text-foreground flex items-center gap-1 font-mono text-xs" onClick={() => { navigator.clipboard.writeText(notify); toast.success("已复制"); }}>
@@ -88,7 +90,29 @@ export default function ChannelsPage() {
               </Field>
               {driver?.fields.map((f) => (
                 <Field key={f.key} label={f.label} hint={f.help && <Linkify text={f.help} />}>
-                  {f.type === "textarea" ? (
+                  {f.key === "qr_image" ? (
+                    <div className="grid gap-2">
+                      <div className="flex gap-2">
+                        <Input placeholder={f.placeholder} value={edit.config[f.key] || ""}
+                          onChange={(e) => setEdit({ ...edit, config: { ...edit.config, [f.key]: e.target.value } })} />
+                        <label className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md px-3 text-sm">
+                          上传图片
+                          <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const form = new FormData();
+                            form.append("file", file);
+                            try {
+                              const r = await api<{ url: string }>("/api/admin/upload", { method: "POST", body: form });
+                              setEdit((cur) => cur && { ...cur, config: { ...cur.config, [f.key]: r.url } });
+                              toast.success("已上传");
+                            } catch (err: any) { toast.error(err.message); }
+                          }} />
+                        </label>
+                      </div>
+                      {edit.config[f.key] && <img src={edit.config[f.key]} alt="收款码预览" className="w-36 rounded-md border bg-white" />}
+                    </div>
+                  ) : f.type === "textarea" ? (
                     <Textarea rows={4} className="font-mono text-xs" value={edit.config[f.key] || ""} onChange={(e) => setEdit({ ...edit, config: { ...edit.config, [f.key]: e.target.value } })} />
                   ) : f.type === "select" ? (
                     <SimpleSelect value={edit.config[f.key] || ""} onChange={(v) => setEdit({ ...edit, config: { ...edit.config, [f.key]: v } })} options={f.options || []} />

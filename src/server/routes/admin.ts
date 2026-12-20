@@ -115,10 +115,11 @@ admin.get("/stats", async (c) => {
     return d.getTime() - 8 * 3600_000;
   })();
   const paid = `status IN ('paid','delivered')`;
-  const [today, all, pending, products, cards, daily] = await Promise.all([
+  const [today, all, pending, confirming, products, cards, daily] = await Promise.all([
     db.first<any>(`SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS amount FROM orders WHERE ${paid} AND paid_at >= ?`, [dayStart]),
     db.first<any>(`SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS amount FROM orders WHERE ${paid}`),
     db.first<any>(`SELECT COUNT(*) AS n FROM orders WHERE status='paid'`),
+    db.first<any>(`SELECT COUNT(*) AS n FROM orders WHERE status='confirming'`),
     db.first<any>(`SELECT COUNT(*) AS n FROM products`),
     db.first<any>(`SELECT COUNT(*) AS n FROM cards WHERE status=0`),
     db.all<any>(
@@ -138,6 +139,7 @@ admin.get("/stats", async (c) => {
     total_orders: all?.n ?? 0,
     total_amount: all?.amount ?? 0,
     pending_delivery: pending?.n ?? 0,
+    pending_confirm: confirming?.n ?? 0,
     products: products?.n ?? 0,
     cards: cards?.n ?? 0,
     series,
@@ -349,11 +351,23 @@ admin.post("/orders/:id/mark-paid", async (c) => {
   const id = toInt(c.req.param("id"));
   const o = await platform.db.first<any>(`SELECT * FROM orders WHERE id=?`, [id]);
   if (!o) return c.json({ error: "订单不存在" }, 404);
-  if (o.status === "pending" || o.status === "expired") {
+  if (o.status === "pending" || o.status === "confirming" || o.status === "expired") {
     await platform.db.run(`UPDATE orders SET status='paid', paid_at=?, trade_no=CASE WHEN trade_no='' THEN 'MANUAL' ELSE trade_no END WHERE id=?`, [now(), id]);
   }
   const r = await deliverOrder(platform, o.order_no, requestOrigin(c));
   return c.json(r);
+});
+
+/** 手动收款驳回：未收到付款，订单退回待支付并延长有效期，买家可重新付款声明 */
+admin.post("/orders/:id/reject-payment", async (c) => {
+  const db = c.get("platform").db;
+  const id = toInt(c.req.param("id"));
+  const r = await db.run(
+    `UPDATE orders SET status='pending', remark='店主未查到付款，请核对金额与备注后重新付款', expires_at=? WHERE id=? AND status='confirming'`,
+    [now() + 30 * 60_000, id],
+  );
+  if (r.changes !== 1) return c.json({ error: "订单不在待确认状态" }, 400);
+  return c.json({ ok: true });
 });
 
 admin.post("/orders/:id/deliver", async (c) => {

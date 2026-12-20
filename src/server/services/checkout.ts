@@ -4,7 +4,8 @@
 import type { DB, Platform } from "../platform";
 import { DRIVERS } from "../payments";
 import type { PayAction } from "../payments/types";
-import { orderToken } from "./auth";
+import { orderToken, timingSafeEqual } from "./auth";
+import { notify, orderLines } from "./notify";
 import { resolveSelection } from "./catalog";
 import { markPaid } from "./order";
 import { watchPayments } from "./paywatch";
@@ -194,6 +195,39 @@ export async function refreshPending(platform: Platform, order: any, origin: str
   const n = await watchPayments(platform, origin, { channelId: order.channel_id }).catch(() => 0);
   if (!n) return order;
   return (await db.first<any>(`SELECT * FROM orders WHERE id=?`, [order.id])) ?? order;
+}
+
+/**
+ * 个人收款码订单：买家声明已付款，订单 pending -> confirming（待店主确认），不自动发货。
+ * 需订单 token 验证；重复点击幂等（已在 confirming 直接返回成功）。
+ */
+export async function claimPaid(ctx: ReqCtx, orderNo: string, token: string): Promise<{ status: string } | Fail> {
+  const db = ctx.platform.db;
+  const s = await getSettings(db);
+  const order = await db.first<any>(`SELECT * FROM orders WHERE order_no=?`, [orderNo]);
+  if (!order) return { error: "订单不存在", status: 404 };
+  if (!token || !timingSafeEqual(token, await orderToken(order.order_no, s.jwt_secret))) {
+    return { error: "订单验证失败", status: 400 };
+  }
+  if (order.status === "confirming") return { status: "confirming" };
+  if (order.status !== "pending") return { error: "订单状态已变更，无需重复提交", status: 400 };
+  const channel = order.channel_id
+    ? await db.first<any>(`SELECT driver FROM payment_channels WHERE id=?`, [order.channel_id])
+    : null;
+  if (channel?.driver !== "manual") return { error: "该订单不是手动收款订单", status: 400 };
+  const r = await db.run(
+    `UPDATE orders SET status='confirming', remark='买家已声明付款，待店主核对到账' WHERE id=? AND status='pending'`,
+    [order.id],
+  );
+  if (r.changes === 1) {
+    notify(ctx.platform, "order_paid", {
+      product_id: order.product_id,
+      title: `待确认付款 ¥${(order.total / 100).toFixed(2)}`,
+      lines: [...orderLines(order), ["处理", "核对微信到账后，在订单管理点「确认收款」"]],
+      link: `/admin/orders?status=confirming&keyword=${order.order_no}`,
+    });
+  }
+  return { status: "confirming" };
 }
 
 export function maskContact(s: string) {

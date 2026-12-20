@@ -5,7 +5,7 @@ import { orderToken, timingSafeEqual } from "../services/auth";
 import { markPaid } from "../services/order";
 import { describeProduct, loadOptions, stockIndex } from "../services/catalog";
 import {
-  checkCoupon, isFail, placeOrder, publicOrder, queryOrders, refreshPending, startPayment, type Fail, type OrderInput, type ReqCtx,
+  checkCoupon, claimPaid, isFail, placeOrder, publicOrder, queryOrders, refreshPending, startPayment, type Fail, type OrderInput, type ReqCtx,
 } from "../services/checkout";
 import { getSettings, PUBLIC_KEYS } from "../services/settings";
 import { turnstileEnabled } from "../services/turnstile";
@@ -120,6 +120,25 @@ shop.get("/orders/:no", async (c) => {
 shop.post("/orders/:no/pay", async (c) => {
   const body = await c.req.json<any>().catch(() => ({}));
   const r = await startPayment(reqCtx(c), c.req.param("no"), body.channel_id);
+  return isFail(r) ? fail(c, r) : c.json(r);
+});
+
+/** 个人收款码：买家点「我已付款」，订单转待确认（支持 JSON 与主题表单提交） */
+shop.post("/orders/:no/claim-paid", async (c) => {
+  const ct = c.req.header("content-type") || "";
+  let token = c.req.query("token") || "";
+  if (ct.includes("application/json")) {
+    const body = await c.req.json<any>().catch(() => ({}));
+    token = String(body.token || token);
+  } else if (ct.includes("form")) {
+    const form = await c.req.formData().catch(() => null);
+    token = String(form?.get("token") || token);
+  }
+  const r = await claimPaid(reqCtx(c), c.req.param("no"), token);
+  if (ct.includes("form")) {
+    const back = `/order/${c.req.param("no")}?token=${encodeURIComponent(token)}`;
+    return c.redirect(back, 303);
+  }
   return isFail(r) ? fail(c, r) : c.json(r);
 });
 
